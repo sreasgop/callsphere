@@ -51,6 +51,9 @@ detect_lan_ip() {
       ip="$(ipconfig getifaddr en1 2>/dev/null || true)"
     fi
   fi
+  if [[ -z "$ip" ]] && command -v ip >/dev/null 2>&1; then
+    ip="$(ip -4 addr show scope global 2>/dev/null | awk '/inet / {print $2}' | cut -d/ -f1 | head -n 1 || true)"
+  fi
   if [[ -z "$ip" ]] && command -v hostname >/dev/null 2>&1; then
     ip="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
   fi
