@@ -53,11 +53,12 @@ export class WebRTCController {
     let iceServers: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }];
     try {
       const res = await api.getIceServers();
-      if (res.ice_servers.length > 0) {
+      // In offline LAN mode the backend intentionally returns [] for instant Host-only ICE
+      if (res.mode === 'lan' || res.ice_servers.length > 0) {
         iceServers = res.ice_servers;
       }
     } catch {
-      // Fallback to public STUN if ICE endpoint is temporarily unreachable
+      // Fallback to public STUN only if ICE endpoint is unreachable
     }
 
     const pc = new RTCPeerConnection({ iceServers, iceCandidatePoolSize: 6 });

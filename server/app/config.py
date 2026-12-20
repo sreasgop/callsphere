@@ -37,6 +37,10 @@ class Settings:
     smtp_pass: str
     storage_root: str
     max_upload_mb: int
+    ice_mode: str
+    serve_static_dir: str
+    ssl_cert_file: str
+    ssl_key_file: str
     stun_url: str
     turn_url: str
     turn_username: str
@@ -82,6 +86,10 @@ class Settings:
                 str(Path(__file__).resolve().parents[2] / "storage"),
             ),
             max_upload_mb=int(os.getenv("MAX_UPLOAD_MB", "10")),
+            ice_mode=os.getenv("ICE_MODE", "default").lower(),
+            serve_static_dir=os.getenv("SERVE_STATIC_DIR", "").strip(),
+            ssl_cert_file=os.getenv("SSL_CERT_FILE", "").strip(),
+            ssl_key_file=os.getenv("SSL_KEY_FILE", "").strip(),
             stun_url=os.getenv("STUN_URL", "stun:stun.relay.metered.ca:80"),
             turn_url=os.getenv("TURN_URL", ""),
             turn_username=os.getenv("TURN_USERNAME", ""),

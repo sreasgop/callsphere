@@ -255,7 +255,7 @@ export const api = {
   },
 
   getIceServers() {
-    return requestJson<{ ice_servers: RTCIceServer[] }>('/calls/ice-servers');
+    return requestJson<{ ice_servers: RTCIceServer[]; mode?: string }>('/calls/ice-servers');
   },
 
   getGroups() {

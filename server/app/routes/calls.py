@@ -80,6 +80,10 @@ def log_call() -> tuple[Response, int]:
 @require_auth
 def ice_servers() -> tuple[Response, int]:
     settings = _settings()
+    if settings.ice_mode == "lan":
+        # Host-only ICE candidates for offline LAN demos (avoid hanging on unreachable STUN/TURN)
+        return jsonify({"ice_servers": [], "mode": "lan"}), 200
+
     servers: list[dict[str, object]] = [
         {"urls": settings.stun_url},
         {"urls": "stun:stun.l.google.com:19302"},
@@ -117,4 +121,4 @@ def ice_servers() -> tuple[Response, int]:
             }
         )
 
-    return jsonify({"ice_servers": servers}), 200
+    return jsonify({"ice_servers": servers, "mode": "default"}), 200

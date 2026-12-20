@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from flask import Flask, Response, jsonify, request
+from pathlib import Path
+
+from flask import Flask, Response, jsonify, request, send_from_directory
 from flask_socketio import SocketIO
 
 from app.config import Settings
@@ -70,7 +72,11 @@ def create_app(
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data:;"
+            "default-src 'self'; "
+            "connect-src 'self' ws: wss:; "
+            "img-src 'self' data:; "
+            "style-src 'self' 'unsafe-inline'; "
+            "font-src 'self';"
         )
         return response
 
@@ -85,6 +91,21 @@ def create_app(
     app.register_blueprint(groups_bp)
     app.register_blueprint(keys_bp)
     app.register_blueprint(messages_bp)
+
+    if cfg.serve_static_dir:
+        static_root = Path(cfg.serve_static_dir).resolve()
+        if static_root.is_dir():
+
+            @app.get("/", defaults={"asset_path": ""})
+            @app.get("/<path:asset_path>")
+            def serve_spa(asset_path: str) -> Response | tuple[Response, int]:
+                if asset_path.startswith("api/") or asset_path.startswith("socket.io/"):
+                    return jsonify({"error": "Not found"}), 404
+                if asset_path:
+                    candidate = (static_root / asset_path).resolve()
+                    if static_root in candidate.parents and candidate.is_file():
+                        return send_from_directory(static_root, asset_path)
+                return send_from_directory(static_root, "index.html")
 
     sio_origins = "*" if cfg.app_env == "development" else list(cfg.cors_allowed_origins)
     socketio.init_app(
