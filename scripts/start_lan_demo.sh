@@ -126,11 +126,15 @@ if [[ "$REBUILD" == "true" || ! -f "${DIST_DIR}/index.html" ]]; then
 fi
 
 BACKEND_PID=""
+DB_UI_PID=""
 CA_PID=""
 CA_TMP_DIR=""
 cleanup() {
   if [[ -n "$BACKEND_PID" ]]; then
     kill "$BACKEND_PID" >/dev/null 2>&1 || true
+  fi
+  if [[ -n "$DB_UI_PID" ]]; then
+    kill "$DB_UI_PID" >/dev/null 2>&1 || true
   fi
   if [[ -n "$CA_PID" ]]; then
     kill "$CA_PID" >/dev/null 2>&1 || true
@@ -171,6 +175,13 @@ for _ in $(seq 1 40); do
   sleep 0.2
 done
 
+DB_FILE="${REPO_ROOT}/server/callsphere_dev.db"
+DB_UI_PORT="8080"
+if [[ -x "${REPO_ROOT}/.venv/bin/sqlite_web" && -f "$DB_FILE" ]]; then
+  "${REPO_ROOT}/.venv/bin/sqlite_web" "$DB_FILE" --host 127.0.0.1 --port "$DB_UI_PORT" --no-browser >/dev/null 2>&1 &
+  DB_UI_PID=$!
+fi
+
 APP_URL="https://${LAN_IP}:${PORT}"
 echo ""
 echo "============================================================"
@@ -178,6 +189,7 @@ echo "  CallSphere Offline LAN Demo"
 echo "============================================================"
 echo "  Open on phones/laptops : ${APP_URL}"
 echo "  Local server URL       : https://localhost:${PORT}"
+echo "  DB Admin UI (local)    : http://127.0.0.1:${DB_UI_PORT}/"
 echo "  ICE mode               : lan (Host-only, no STUN/TURN)"
 echo "  Database               : SQLite (server/callsphere_dev.db)"
 if [[ "$SERVE_CA" == "true" ]]; then

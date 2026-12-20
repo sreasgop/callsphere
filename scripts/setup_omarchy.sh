@@ -115,7 +115,7 @@ if [[ ! -x "${REPO_ROOT}/.venv/bin/python" ]]; then
 fi
 
 PY_BIN="${REPO_ROOT}/.venv/bin/python"
-if [[ "$REINSTALL" == "true" ]] || ! "$PY_BIN" -c "import flask, flask_socketio, argon2, jwt, pydantic, dotenv, redis" >/dev/null 2>&1; then
+if [[ "$REINSTALL" == "true" ]] || ! "$PY_BIN" -c "import flask, flask_socketio, argon2, jwt, pydantic, dotenv, redis, sqlite_web" >/dev/null 2>&1; then
   echo "==> Installing Python backend dependencies..."
   "${REPO_ROOT}/.venv/bin/pip" install -r "${REPO_ROOT}/server/requirements.txt"
 else
@@ -145,9 +145,13 @@ if [[ "$LAN_MODE" == "true" ]]; then
 fi
 
 BACKEND_PID=""
+DB_UI_PID=""
 cleanup() {
   if [[ -n "$BACKEND_PID" ]]; then
     kill "$BACKEND_PID" >/dev/null 2>&1 || true
+  fi
+  if [[ -n "$DB_UI_PID" ]]; then
+    kill "$DB_UI_PID" >/dev/null 2>&1 || true
   fi
 }
 trap cleanup EXIT INT TERM
@@ -172,11 +176,19 @@ for _ in $(seq 1 40); do
   sleep 0.2
 done
 
+DB_FILE="${REPO_ROOT}/server/callsphere_dev.db"
+DB_UI_PORT="8080"
+if [[ -x "${REPO_ROOT}/.venv/bin/sqlite_web" && -f "$DB_FILE" ]]; then
+  "${REPO_ROOT}/.venv/bin/sqlite_web" "$DB_FILE" --host 127.0.0.1 --port "$DB_UI_PORT" --no-browser >/dev/null 2>&1 &
+  DB_UI_PID=$!
+fi
+
 echo ""
 echo "============================================================"
 echo "  CallSphere Local Demo (Single Machine, Offline-Safe)"
 echo "============================================================"
 echo "  Open in two browsers/profiles : http://localhost:5173/"
+echo "  DB Admin UI (sqlite-web)      : http://127.0.0.1:${DB_UI_PORT}/"
 echo "  ICE mode                      : lan (Host-only)"
 echo "  Database                      : SQLite (server/callsphere_dev.db)"
 echo "============================================================"
