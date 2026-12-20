@@ -4,6 +4,7 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CERT_DIR="${HOME}/.callsphere-lan-certs"
 PORT="8443"
+API_PORT="5050"
 CA_PORT="8081"
 LAN_IP=""
 SERVE_CA="false"
@@ -13,6 +14,10 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --port)
       PORT="$2"
+      shift 2
+      ;;
+    --api-port)
+      API_PORT="$2"
       shift 2
       ;;
     --ip)
@@ -28,12 +33,13 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     -h|--help)
-      echo "Usage: $0 [--ip <LAN_IP>] [--port <8443>] [--serve-ca] [--rebuild]"
+      echo "Usage: $0 [--ip <LAN_IP>] [--port <8443>] [--api-port <5050>] [--serve-ca] [--rebuild]"
       echo ""
-      echo "  --ip <IP>     Override auto-detected hotspot/LAN IPv4 address"
-      echo "  --port <PORT> HTTPS port to serve CallSphere on (default: 8443)"
-      echo "  --serve-ca    Temporarily serve ONLY rootCA.pem on http://<LAN_IP>:8081"
-      echo "  --rebuild     Force rebuilding apps/web/dist/ before starting"
+      echo "  --ip <IP>        Override auto-detected hotspot/LAN IPv4 address"
+      echo "  --port <PORT>    HTTPS port to serve CallSphere on (default: 8443)"
+      echo "  --api-port <P>   Internal local Flask API port (default: 5050)"
+      echo "  --serve-ca       Temporarily serve ONLY rootCA.pem on http://<LAN_IP>:8081"
+      echo "  --rebuild        Force rebuilding apps/web/dist/ before starting"
       exit 0
       ;;
     *)
@@ -119,9 +125,13 @@ if [[ "$REBUILD" == "true" || ! -f "${DIST_DIR}/index.html" ]]; then
   npm --prefix "${REPO_ROOT}/apps/web" run build
 fi
 
+BACKEND_PID=""
 CA_PID=""
 CA_TMP_DIR=""
 cleanup() {
+  if [[ -n "$BACKEND_PID" ]]; then
+    kill "$BACKEND_PID" >/dev/null 2>&1 || true
+  fi
   if [[ -n "$CA_PID" ]]; then
     kill "$CA_PID" >/dev/null 2>&1 || true
   fi
@@ -138,6 +148,28 @@ if [[ "$SERVE_CA" == "true" ]]; then
   "$PYTHON_BIN" -m http.server "$CA_PORT" --bind 0.0.0.0 --directory "$CA_TMP_DIR" >/dev/null 2>&1 &
   CA_PID=$!
 fi
+
+# Run Flask on local plain HTTP; Node/Vite preview terminates HTTPS asynchronously
+# (avoids Werkzeug's synchronous TLS accept-loop deadlock on parallel browser sockets)
+APP_ENV="development" \
+DB_TYPE="sqlite" \
+USE_INMEMORY_STORE="true" \
+ICE_MODE="lan" \
+PORT="$API_PORT" \
+SSL_CERT_FILE="" \
+SSL_KEY_FILE="" \
+SERVE_STATIC_DIR="" \
+CORS_ALLOWED_ORIGINS="https://${LAN_IP}:${PORT},https://localhost:${PORT},https://127.0.0.1:${PORT}" \
+PYTHONPATH="${REPO_ROOT}/server" \
+"$PYTHON_BIN" "${REPO_ROOT}/server/run.py" &
+BACKEND_PID=$!
+
+for _ in $(seq 1 40); do
+  if "$PYTHON_BIN" -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:${API_PORT}/api/v1/health', timeout=1)" >/dev/null 2>&1; then
+    break
+  fi
+  sleep 0.2
+done
 
 APP_URL="https://${LAN_IP}:${PORT}"
 echo ""
@@ -160,15 +192,9 @@ if command -v qrencode >/dev/null 2>&1; then
   echo ""
 fi
 
-export APP_ENV="development"
-export DB_TYPE="sqlite"
-export USE_INMEMORY_STORE="true"
-export ICE_MODE="lan"
-export PORT="$PORT"
+export VITE_API_TARGET="http://127.0.0.1:${API_PORT}"
+export PREVIEW_PORT="$PORT"
 export SSL_CERT_FILE="$CERT_FILE"
 export SSL_KEY_FILE="$KEY_FILE"
-export SERVE_STATIC_DIR="$DIST_DIR"
-export CORS_ALLOWED_ORIGINS="https://${LAN_IP}:${PORT},https://localhost:${PORT},https://127.0.0.1:${PORT}"
-export PYTHONPATH="${REPO_ROOT}/server"
 
-exec "$PYTHON_BIN" "${REPO_ROOT}/server/run.py"
+npm --prefix "${REPO_ROOT}/apps/web" run preview -- --host 0.0.0.0 --port "$PORT"
